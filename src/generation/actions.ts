@@ -15,7 +15,7 @@ import {
   type StoredCredentials,
 } from "./credentials";
 import { createCustomClient } from "./custom-platform";
-import { PlatformError, createPlatformClient } from "./platform";
+import { createPlatformClient } from "./platform";
 import type { StatusResult } from "./platform";
 import { toPlatform } from "./to-platform";
 
@@ -39,6 +39,7 @@ export async function getProviderInfo(): Promise<{
   provider: ProviderKind | null;
   baseUrl?: string;
   imageModel?: string;
+  videoModel?: string;
 }> {
   const stored = await readStoredCredentials();
   if (!stored) return { configured: false, provider: null };
@@ -46,7 +47,7 @@ export async function getProviderInfo(): Promise<{
     configured: true,
     provider: stored.provider,
     ...(stored.provider === "custom"
-      ? { baseUrl: stored.baseUrl, imageModel: stored.imageModel }
+      ? { baseUrl: stored.baseUrl, imageModel: stored.imageModel, videoModel: stored.videoModel }
       : {}),
   };
 }
@@ -60,18 +61,30 @@ export async function submitGeneration(plane: GenerationPlane) {
   };
 
   if (credentials.provider === "custom") {
-    if (model.surface !== "image") {
-      throw new PlatformError(400, {
-        detail:
-          "Custom endpoint mode supports image generation only. Switch to the Image tab, or save a Higgsfield key for video.",
+    const client = createCustomClient(credentials);
+    const aspectRatio =
+      typeof parsed.settings.aspectRatio === "string" ? parsed.settings.aspectRatio : undefined;
+    if (model.surface === "video") {
+      const start = parsed.media.start?.[0]?.url ?? parsed.media.reference?.[0]?.url ?? undefined;
+      return client.submitVideo({
+        prompt: parsed.prompt.text,
+        aspectRatio,
+        duration:
+          typeof parsed.settings.duration === "number" ? parsed.settings.duration : undefined,
+        ...(start ? { imageUrl: start } : {}),
+        audio:
+          typeof parsed.settings.generateAudio === "boolean"
+            ? parsed.settings.generateAudio
+            : typeof parsed.settings.sound === "boolean"
+              ? parsed.settings.sound
+              : undefined,
       });
     }
     const reference =
       parsed.media.reference?.[0]?.url ?? parsed.media.start?.[0]?.url ?? undefined;
-    return createCustomClient(credentials).submitImage({
+    return client.submitImage({
       prompt: parsed.prompt.text,
-      aspectRatio:
-        typeof parsed.settings.aspectRatio === "string" ? parsed.settings.aspectRatio : undefined,
+      aspectRatio,
       batchSize:
         typeof parsed.settings.batchSize === "number"
           ? parsed.settings.batchSize

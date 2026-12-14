@@ -9,8 +9,13 @@ import { PlatformError, type GenerationStatus, type QueuedGeneration } from "./p
  * while the studio UI expects the platform's queued flow: submit returns a
  * request id, then the UI polls status. We bridge that by completing the
  * generation inside submit() and holding the result in memory for the
- * status() call that follows. This is a single-instance self-host design:
- * results live in this server process and are dropped after polling.
+ * status() call that follows.
+ *
+ * Video generation (POST {baseUrl}/videos/generations) returns the finished
+ * MP4 in one bounded request that can run for minutes, so submit() starts
+ * the request in the background and status() reports "processing" until
+ * the bytes arrive. Results live in this server process (single-instance
+ * self-host design) and are dropped after polling.
  */
 
 type StoredResult = {
@@ -19,7 +24,7 @@ type StoredResult = {
 };
 
 const results = new Map<string, StoredResult>();
-const RESULT_TTL_MS = 15 * 60 * 1000;
+const RESULT_TTL_MS = 30 * 60 * 1000;
 
 const SIZE_BY_ASPECT: Record<string, string> = {
   "1:1": "1024x1024",
@@ -38,15 +43,24 @@ export type CustomSubmitInput = {
   referenceImageUrl?: string;
 };
 
+export type CustomVideoInput = {
+  prompt: string;
+  aspectRatio?: string;
+  duration?: number;
+  imageUrl?: string;
+  audio?: boolean;
+};
+
 export function createCustomClient(credentials: StoredCredentials) {
   const baseUrl = (credentials.baseUrl ?? "").replace(/\/$/, "");
   const auth = toCustomAuthHeader(credentials);
-  const model = credentials.imageModel || "auto";
+  const imageModel = credentials.imageModel || "auto";
+  const videoModel = credentials.videoModel || "auto";
 
   async function submitImage(input: CustomSubmitInput): Promise<QueuedGeneration> {
     const requestId = `custom-${crypto.randomUUID()}`;
     const body: Record<string, unknown> = {
-      model,
+      model: imageModel,
       prompt: input.prompt,
       n: Math.min(Math.max(input.batchSize ?? 1, 1), 4),
       response_format: "b64_json",
@@ -89,6 +103,70 @@ export function createCustomClient(credentials: StoredCredentials) {
     return { status: "completed", requestId, statusUrl: "", cancelUrl: "" };
   }
 
+  async function submitVideo(input: CustomVideoInput): Promise<QueuedGeneration> {
+    const requestId = `custom-${crypto.randomUUID()}`;
+    pruneResults();
+    results.set(requestId, {
+      createdAt: Date.now(),
+      status: { status: "processing", requestId },
+    });
+
+    const body: Record<string, unknown> = {
+      model: videoModel,
+      prompt: input.prompt,
+    };
+    if (input.aspectRatio === "16:9" || input.aspectRatio === "9:16") {
+      body.aspect_ratio = input.aspectRatio;
+    }
+    if (typeof input.duration === "number" && input.duration >= 1 && input.duration <= 120) {
+      body.duration = Math.round(input.duration);
+    }
+    if (input.imageUrl && /^https?:\/\//i.test(input.imageUrl)) body.image = input.imageUrl;
+    if (typeof input.audio === "boolean") body.audio = input.audio;
+
+    void (async () => {
+      try {
+        const response = await fetch(`${baseUrl}/videos/generations`, {
+          method: "POST",
+          headers: {
+            [auth.name]: auth.value,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(body),
+        });
+        if (!response.ok) {
+          const payload = await readJson(response);
+          throw new PlatformError(response.status, payload);
+        }
+        const bytes = Buffer.from(await response.arrayBuffer());
+        if (!bytes.length) throw new PlatformError(502, { detail: "Custom endpoint returned an empty video" });
+        const contentType = response.headers.get("content-type") || "video/mp4";
+        results.set(requestId, {
+          createdAt: Date.now(),
+          status: {
+            status: "completed",
+            requestId,
+            video: { url: `data:${contentType};base64,${bytes.toString("base64")}` },
+          },
+        });
+      } catch (caught) {
+        results.set(requestId, {
+          createdAt: Date.now(),
+          status: {
+            status: "failed",
+            requestId,
+            error:
+              caught instanceof Error
+                ? caught.message
+                : `Video generation failed: ${String(caught)}`,
+          },
+        });
+      }
+    })();
+
+    return { status: "processing", requestId, statusUrl: "", cancelUrl: "" };
+  }
+
   function status(requestId: string): GenerationStatus {
     const stored = results.get(requestId);
     if (!stored) {
@@ -99,7 +177,7 @@ export function createCustomClient(credentials: StoredCredentials) {
     return stored.status;
   }
 
-  return { submitImage, status };
+  return { submitImage, submitVideo, status };
 }
 
 function extractImages(payload: unknown): Array<{ url: string }> {

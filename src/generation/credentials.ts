@@ -28,6 +28,8 @@ export type StoredCredentials = {
   headerPrefix?: string;
   /** Custom endpoint only: image model id sent to /images/generations (default "auto") */
   imageModel?: string;
+  /** Custom endpoint only: video model id sent to /videos/generations (default "auto") */
+  videoModel?: string;
 };
 
 export function encodeCredentials(credentials: StoredCredentials): string {
@@ -77,7 +79,11 @@ function normalizeCredentials(data: unknown): StoredCredentials | null {
     typeof record.imageModel === "string" && record.imageModel.trim()
       ? record.imageModel.trim()
       : "auto";
-  return { provider, apiKey, baseUrl, headerName, headerPrefix, imageModel };
+  const videoModel =
+    typeof record.videoModel === "string" && record.videoModel.trim()
+      ? record.videoModel.trim()
+      : "auto";
+  return { provider, apiKey, baseUrl, headerName, headerPrefix, imageModel, videoModel };
 }
 
 export function toAuthorizationHeader(apiKey: string): string {

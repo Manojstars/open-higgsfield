@@ -31,6 +31,7 @@ export function KeyModal({
   const [headerName, setHeaderName] = useState("Authorization");
   const [headerPrefix, setHeaderPrefix] = useState("Bearer");
   const [imageModel, setImageModel] = useState("auto");
+  const [videoModel, setVideoModel] = useState("auto");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,6 +43,7 @@ export function KeyModal({
         setProvider("custom");
         if (info.baseUrl) setBaseUrl(info.baseUrl);
         if (info.imageModel) setImageModel(info.imageModel);
+        if (info.videoModel) setVideoModel(info.videoModel);
       }
     });
   }, []);
@@ -59,6 +61,7 @@ export function KeyModal({
           headerName,
           headerPrefix,
           imageModel,
+          videoModel,
         });
       } else {
         await savePlatformCredentials({ provider: "higgsfield", api_key: apiKey });
@@ -213,13 +216,45 @@ export function KeyModal({
                   autoComplete="off"
                   spellCheck={false}
                   placeholder="auto"
+                  list="ohf-image-models"
                   value={imageModel}
                   onChange={(event) => setImageModel(event.target.value)}
                 />
+                <datalist id="ohf-image-models">
+                  <option value="auto" />
+                  <option value="cloudflare/@cf/black-forest-labs/flux-1-schnell" />
+                  <option value="cloudflare/@cf/black-forest-labs/flux-2-dev" />
+                  <option value="cloudflare/@cf/black-forest-labs/flux-2-klein-9b" />
+                  <option value="cloudflare/@cf/leonardo/phoenix-1.0" />
+                  <option value="cloudflare/@cf/leonardo/lucid-origin" />
+                  <option value="electronhub/flux-2-flex" />
+                  <option value="electronhub/realvisxl-5.0" />
+                  <option value="novai/cogview-3-flash" />
+                  <option value="pollinations/sana" />
+                </datalist>
+              </label>
+              <label className="ohf-field">
+                <div className="ohf-field-label">Video model</div>
+                <input
+                  className="ohf-input ohf-input--mono"
+                  name="video_model"
+                  type="text"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="auto"
+                  list="ohf-video-models"
+                  value={videoModel}
+                  onChange={(event) => setVideoModel(event.target.value)}
+                />
+                <datalist id="ohf-video-models">
+                  <option value="auto" />
+                  <option value="novai/cogvideox-flash" />
+                </datalist>
               </label>
               <p className="ohf-keys-copy">
-                Custom mode calls POST /images/generations on your endpoint (OpenAI-compatible).
-                Image generation only; video still needs a Higgsfield key.
+                Custom mode calls POST /images/generations and /videos/generations on your
+                endpoint (OpenAI-compatible). "auto" lets the endpoint pick its best available
+                model. Video takes minutes — the studio polls until it lands.
               </p>
             </>
           )}

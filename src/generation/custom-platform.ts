@@ -38,6 +38,7 @@ const SIZE_BY_ASPECT: Record<string, string> = {
 
 export type CustomSubmitInput = {
   prompt: string;
+  model?: string;
   aspectRatio?: string;
   batchSize?: number;
   referenceImageUrl?: string;
@@ -45,6 +46,7 @@ export type CustomSubmitInput = {
 
 export type CustomVideoInput = {
   prompt: string;
+  model?: string;
   aspectRatio?: string;
   duration?: number;
   imageUrl?: string;
@@ -60,7 +62,7 @@ export function createCustomClient(credentials: StoredCredentials) {
   async function submitImage(input: CustomSubmitInput): Promise<QueuedGeneration> {
     const requestId = `custom-${crypto.randomUUID()}`;
     const body: Record<string, unknown> = {
-      model: imageModel,
+      model: input.model || imageModel,
       prompt: input.prompt,
       n: Math.min(Math.max(input.batchSize ?? 1, 1), 4),
       response_format: "b64_json",
@@ -112,7 +114,7 @@ export function createCustomClient(credentials: StoredCredentials) {
     });
 
     const body: Record<string, unknown> = {
-      model: videoModel,
+      model: input.model || videoModel,
       prompt: input.prompt,
     };
     if (input.aspectRatio === "16:9" || input.aspectRatio === "9:16") {

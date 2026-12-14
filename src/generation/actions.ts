@@ -3,6 +3,7 @@
 import { cookies } from "next/headers";
 
 import { getModel, parseSettings } from "./catalog";
+import { endpointModelFromId, isCustomModelId } from "./catalog/custom";
 import type { GenerationPlane } from "./catalog/types";
 import {
   MissingCredentialsError,
@@ -52,6 +53,45 @@ export async function getProviderInfo(): Promise<{
   };
 }
 
+export async function testCustomEndpoint(data: unknown): Promise<{
+  ok: boolean;
+  message: string;
+  modelCount?: number;
+}> {
+  const credentials = parseCredentialInput(data);
+  if (credentials.provider !== "custom" || !credentials.baseUrl) {
+    return { ok: false, message: "Custom endpoint details are incomplete" };
+  }
+  const { toCustomAuthHeader } = await import("./credentials");
+  const auth = toCustomAuthHeader(credentials);
+  try {
+    const response = await fetch(`${credentials.baseUrl}/models`, {
+      headers: { [auth.name]: auth.value },
+    });
+    const payload = (await response.json().catch(() => null)) as {
+      data?: unknown[];
+      error?: { message?: string };
+    } | null;
+    if (!response.ok) {
+      return {
+        ok: false,
+        message: `Endpoint replied ${response.status}${payload?.error?.message ? `: ${payload.error.message}` : ""}`,
+      };
+    }
+    const count = Array.isArray(payload?.data) ? payload.data.length : undefined;
+    return {
+      ok: true,
+      message: `Connected — endpoint answered with ${count ?? "its"} models`,
+      ...(count !== undefined ? { modelCount: count } : {}),
+    };
+  } catch (caught) {
+    return {
+      ok: false,
+      message: `Could not reach endpoint: ${caught instanceof Error ? caught.message : String(caught)}`,
+    };
+  }
+}
+
 export async function submitGeneration(plane: GenerationPlane) {
   const credentials = await readCredentials();
   const model = getModel(plane.model);
@@ -64,10 +104,12 @@ export async function submitGeneration(plane: GenerationPlane) {
     const client = createCustomClient(credentials);
     const aspectRatio =
       typeof parsed.settings.aspectRatio === "string" ? parsed.settings.aspectRatio : undefined;
+    const endpointModel = isCustomModelId(model.id) ? endpointModelFromId(model.id) : undefined;
     if (model.surface === "video") {
       const start = parsed.media.start?.[0]?.url ?? parsed.media.reference?.[0]?.url ?? undefined;
       return client.submitVideo({
         prompt: parsed.prompt.text,
+        ...(endpointModel ? { model: endpointModel } : {}),
         aspectRatio,
         duration:
           typeof parsed.settings.duration === "number" ? parsed.settings.duration : undefined,
@@ -84,6 +126,7 @@ export async function submitGeneration(plane: GenerationPlane) {
       parsed.media.reference?.[0]?.url ?? parsed.media.start?.[0]?.url ?? undefined;
     return client.submitImage({
       prompt: parsed.prompt.text,
+      ...(endpointModel ? { model: endpointModel } : {}),
       aspectRatio,
       batchSize:
         typeof parsed.settings.batchSize === "number"

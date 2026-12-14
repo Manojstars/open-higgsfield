@@ -6,6 +6,7 @@ import {
   clearPlatformCredentials,
   getProviderInfo,
   savePlatformCredentials,
+  testCustomEndpoint,
 } from "@/generation/actions";
 
 import { CloseIcon } from "./icons";
@@ -34,6 +35,7 @@ export function KeyModal({
   const [videoModel, setVideoModel] = useState("auto");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [testResult, setTestResult] = useState<string | null>(null);
 
   useEffect(() => {
     ref.current?.showModal();
@@ -254,8 +256,32 @@ export function KeyModal({
               <p className="ohf-keys-copy">
                 Custom mode calls POST /images/generations and /videos/generations on your
                 endpoint (OpenAI-compatible). "auto" lets the endpoint pick its best available
-                model. Video takes minutes — the studio polls until it lands.
+                model. Video takes minutes — the studio polls until it lands. The model picker
+                also lists the FreeLLMAPI media models (FLUX, Leonardo, CogVideoX…) — picking
+                one there overrides the model fields above.
               </p>
+              <div>
+                <button
+                  type="button"
+                  className="ohf-btn-quiet"
+                  disabled={busy || !canSave}
+                  onClick={() => {
+                    setTestResult("Testing…");
+                    void testCustomEndpoint({
+                      provider: "custom",
+                      api_key: apiKey,
+                      baseUrl,
+                      headerName,
+                      headerPrefix,
+                      imageModel,
+                      videoModel,
+                    }).then((result) => setTestResult(result.message));
+                  }}
+                >
+                  Test connection
+                </button>
+                {testResult && <p className="ohf-keys-copy">{testResult}</p>}
+              </div>
             </>
           )}
 

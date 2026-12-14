@@ -25,7 +25,7 @@ export function toPlatform(plane: GenerationPlane): Mapped {
   const model = getModel(plane.model);
   if (model.id.startsWith("custom/")) {
     throw new Error(
-      "This model runs on your custom endpoint. Open the API key dialog and save a Custom endpoint credential to use it.",
+      "This model runs on the FreeLLMAPI endpoint, which is not configured on this server.",
     );
   }
   const map = MAP[model.id] ?? (model.paths ? (next) => mapByPaths(next, model.paths!) : undefined);

@@ -10,7 +10,7 @@ export const PLATFORM_KEY_COOKIE_OPTIONS = {
 
 export class MissingCredentialsError extends Error {
   constructor() {
-    super("Missing platform key");
+    super("FreeLLMAPI unified key is not configured on this server");
     this.name = "MissingCredentialsError";
   }
 }

@@ -16,14 +16,10 @@ export function Topbar({
   view,
   onView,
   busy,
-  keyConfigured,
-  onKeys,
 }: {
   view: GalleryView;
   onView: (next: GalleryView) => void;
   busy: boolean;
-  keyConfigured: boolean;
-  onKeys: () => void;
 }) {
   const tabsRef = useRef<HTMLDivElement>(null);
   const [thumb, setThumb] = useState<{ x: number; w: number } | null>(null);
@@ -120,23 +116,15 @@ export function Topbar({
         </div>
       </div>
 
-      {/* Generations run on the visitor's own platform key, so this both states
-          whether one is held and opens the modal that sets it — and its lamp is
-          the studio's liveness, the one place accent moves. */}
+      {/* Generations run on the studio's embedded FreeLLMAPI unified key —
+          no visitor key exists. The lamp is the studio's liveness, the one
+          place accent moves. */}
       <div className="ohf-bar ohf-enter-1">
-        <button
-          type="button"
-          className="ohf-key"
-          data-busy={busy}
-          data-ready={keyConfigured}
-          onClick={onKeys}
-          aria-label={keyConfigured ? "Edit platform key" : "Add platform key"}
-          title={keyConfigured ? "Edit platform key" : "Add platform key"}
-        >
+        <div className="ohf-key" data-busy={busy} data-ready={true} title="Powered by FreeLLMAPI">
           <KeyIcon />
-          <span className="ohf-key-text">{keyConfigured ? "Your key" : "Add key"}</span>
+          <span className="ohf-key-text">FreeLLMAPI</span>
           <span className="ohf-lamp" />
-        </button>
+        </div>
       </div>
     </div>
   );

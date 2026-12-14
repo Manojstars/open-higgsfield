@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import { describeReferenceImages } from "@/generation/actions";
+import { describeReferenceImages, transcribeReferenceAudio } from "@/generation/actions";
 import type { MediaItem, MediaRole, ModelEntry } from "@/generation/catalog";
 import { useImageMedia, useVideoMedia } from "@/generation/stores/media";
 import { extractVideoFrames, uploadMedia } from "@/generation/upload";
@@ -43,7 +43,7 @@ export interface MediaTray {
 export function useMediaTray(
   model: ModelEntry,
   onError: (message: string | null) => void,
-  onDescribe?: (description: string, fileName: string) => void,
+  onDescribe?: (description: string, fileName: string, kind: "video" | "audio" | "image") => void,
 ): MediaTray {
   const media = useMedia(model);
   const [uploading, setUploading] = useState(false);
@@ -146,7 +146,7 @@ export function useMediaTray(
     if (onDescribe) {
       try {
         const description = await describeReferenceImages(frames);
-        onDescribe(description, file.name);
+        onDescribe(description, file.name, "video");
       } catch (caught) {
         onError(
           caught instanceof Error
@@ -192,7 +192,42 @@ export function useMediaTray(
       else media.remove(item.id);
     }
     for (const url of urls) {
-      if (!held.has(url)) media.add({ id: crypto.randomUUID(), url, role });
+      if (!held.has(url)) {
+        media.add({ id: crypto.randomUUID(), url, role });
+        void understand(role, url);
+      }
+    }
+  }
+
+  /* References the generator cannot consume directly are translated into
+     prompt language the moment they are attached: audio is transcribed on
+     either surface, and a still attached to a video run is described (the
+     free video model is text-to-video, so words are how it sees). Image
+     runs skip this — there the reference conditions the edit directly. */
+  const understoodRef = useRef<Set<string>>(new Set());
+  async function understand(role: MediaRole, url: string) {
+    if (!onDescribe) return;
+    const key = `${role}:${url.slice(0, 64)}:${url.length}`;
+    if (understoodRef.current.has(key)) return;
+    const name = uploads.find((upload) => upload.url === url)?.name ?? "reference";
+    try {
+      if (role === "audio" && url.startsWith("data:audio/")) {
+        understoodRef.current.add(key);
+        onDescribe(await transcribeReferenceAudio(url, name), name, "audio");
+      } else if (
+        model.surface === "video" &&
+        (role === "reference" || role === "start") &&
+        url.startsWith("data:image/")
+      ) {
+        understoodRef.current.add(key);
+        onDescribe(await describeReferenceImages([url], "image"), name, "image");
+      }
+    } catch (caught) {
+      onError(
+        caught instanceof Error
+          ? `Reference attached, but reading it failed — ${caught.message}.`
+          : "Reference attached, but reading it failed.",
+      );
     }
   }
 

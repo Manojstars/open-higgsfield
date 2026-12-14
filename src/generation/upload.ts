@@ -22,6 +22,9 @@ export async function uploadMedia(file: File): Promise<{ url: string }> {
     if (!frames.length) throw new Error("Could not read a frame from that video");
     return { url: frames[0]! };
   }
+  if (file.size > 25 * 1024 * 1024) {
+    throw new Error("That audio file is over 25 MB — trim it or export a smaller clip");
+  }
   return { url: await fileToDataUrl(file) };
 }
 

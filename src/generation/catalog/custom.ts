@@ -18,7 +18,7 @@ function customImage(endpointModel: string, label: string): ModelEntry {
     id: `custom/image/${endpointModel}`,
     surface: "image",
     label,
-    roles: { reference: 4 },
+    roles: { reference: 4, video: 1, audio: 1 },
     settings: {
       aspectRatio: { type: "enum", values: IMAGE_ASPECT, default: "1:1" },
       batchSize: { type: "range", min: 1, max: 4, default: 1 },
@@ -31,7 +31,7 @@ function customVideo(endpointModel: string, label: string): ModelEntry {
     id: `custom/video/${endpointModel}`,
     surface: "video",
     label,
-    roles: { start: 1, video: 1 },
+    roles: { start: 1, reference: 2, video: 1, audio: 1 },
     settings: {
       aspectRatio: { type: "enum", values: VIDEO_ASPECT, default: "16:9" },
       duration: { type: "range", min: 4, max: 10, default: 5 },

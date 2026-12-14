@@ -168,7 +168,7 @@ export const ROLE_ACCEPT: Record<MediaRole, string> = {
   end: "image/jpeg,image/png,image/webp,image/gif",
   reference: "image/jpeg,image/png,image/webp,image/gif",
   video: "video/mp4,video/webm,video/quicktime",
-  audio: "audio/wav,audio/x-wav",
+  audio: "audio/wav,audio/x-wav,audio/mpeg,audio/mp4,audio/x-m4a,audio/ogg,audio/webm",
 };
 
 export function rolesOf(model: ModelEntry): MediaRole[] {

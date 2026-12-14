@@ -65,7 +65,10 @@ export async function submitGeneration(plane: GenerationPlane) {
  * same FreeLLMAPI router: a vision chat model reads the frames in order and
  * answers with subject, setting, motion and style in a few sentences.
  */
-export async function describeReferenceImages(frames: string[]): Promise<string> {
+export async function describeReferenceImages(
+  frames: string[],
+  kind: "video" | "image" = "video",
+): Promise<string> {
   const credentials = await readCredentials();
   if (credentials.provider !== "custom") {
     throw new Error("Reference description needs the FreeLLMAPI endpoint");
@@ -83,11 +86,16 @@ export async function describeReferenceImages(frames: string[]): Promise<string>
     {
       type: "text",
       text:
-        "These are frames from one reference video, in order. Describe what a " +
-        "video/image generator should understand from it: the subject and what " +
-        "it does, the setting, camera movement, lighting, colours and overall " +
-        "style. Answer in at most 80 words, as one flowing description, no " +
-        "preamble.",
+        kind === "image"
+          ? "This is a reference image. Describe what a video/image generator " +
+            "should understand from it: the subject, composition, setting, " +
+            "lighting, colours and overall style. Answer in at most 80 words, " +
+            "as one flowing description, no preamble."
+          : "These are frames from one reference video, in order. Describe what a " +
+            "video/image generator should understand from it: the subject and what " +
+            "it does, the setting, camera movement, lighting, colours and overall " +
+            "style. Answer in at most 80 words, as one flowing description, no " +
+            "preamble.",
     },
     ...usable.map((frame) => ({ type: "image_url", image_url: { url: frame } })),
   ];
@@ -116,6 +124,56 @@ export async function describeReferenceImages(frames: string[]): Promise<string>
     }
   }
   throw new Error(`Could not describe the reference: ${lastError}`);
+}
+
+/**
+ * Transcribe a reference audio clip so its words can ride in the prompt —
+ * a spoken brief, dialogue to echo, lyrics to illustrate. Runs on the same
+ * FreeLLMAPI router (Whisper-class models) via /audio/transcriptions.
+ */
+export async function transcribeReferenceAudio(
+  dataUrl: string,
+  fileName: string,
+): Promise<string> {
+  const credentials = await readCredentials();
+  if (credentials.provider !== "custom") {
+    throw new Error("Audio transcription needs the FreeLLMAPI endpoint");
+  }
+  const match = /^data:([^;,]+)?(;base64)?,(.*)$/s.exec(dataUrl);
+  if (!match || !match[2]) throw new Error("That audio upload could not be read");
+  const mime = match[1] || "audio/wav";
+  const bytes = Buffer.from(match[3]!, "base64");
+  if (!bytes.length) throw new Error("That audio upload is empty");
+  if (bytes.length > 25 * 1024 * 1024) throw new Error("That audio file is over 25 MB");
+
+  const { internalBaseUrl } = await import("./custom-platform");
+  const { toCustomAuthHeader } = await import("./credentials");
+  const baseUrl = internalBaseUrl(credentials.baseUrl.replace(/\/$/, ""));
+  const auth = toCustomAuthHeader(credentials);
+  const form = new FormData();
+  form.append("model", "auto");
+  form.append(
+    "file",
+    new Blob([new Uint8Array(bytes)], { type: mime }),
+    fileName || "reference-audio.wav",
+  );
+  const response = await fetch(`${baseUrl}/audio/transcriptions`, {
+    method: "POST",
+    headers: { [auth.name]: auth.value },
+    body: form,
+  });
+  const payload = (await response.json().catch(() => null)) as {
+    text?: unknown;
+    error?: { message?: string };
+  } | null;
+  if (response.ok && typeof payload?.text === "string" && payload.text.trim()) {
+    return payload.text.trim();
+  }
+  throw new Error(
+    `Could not transcribe the reference audio: ${
+      payload?.error?.message ?? `transcription answered ${response.status}`
+    }`,
+  );
 }
 
 /** Every request in flight, answered in one round trip. Next dispatches server

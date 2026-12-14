@@ -86,8 +86,14 @@ export function Composer({
   const values = parseSettings(model, settings.byModel[model.id] ?? {});
   /* A reference video's frames are read by a vision model; the description
      lands in the prompt so the generation carries what the clip shows. */
-  const tray = useMediaTray(model, onError, (description, fileName) => {
-    const line = `Reference video (${fileName}): ${description}`;
+  const tray = useMediaTray(model, onError, (description, fileName, kind) => {
+    const label =
+      kind === "audio"
+        ? `Reference audio (${fileName}) transcript`
+        : kind === "image"
+          ? `Reference image (${fileName})`
+          : `Reference video (${fileName})`;
+    const line = `${label}: ${description}`;
     prompt.setText(prompt.text.trim() ? `${prompt.text.trimEnd()}\n${line}` : line);
   });
 

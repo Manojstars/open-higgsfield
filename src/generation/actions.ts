@@ -11,15 +11,18 @@ import {
   decodeCredentials,
   encodeCredentials,
   parseCredentialInput,
+  type ProviderKind,
+  type StoredCredentials,
 } from "./credentials";
-import { createPlatformClient } from "./platform";
+import { createCustomClient } from "./custom-platform";
+import { PlatformError, createPlatformClient } from "./platform";
 import type { StatusResult } from "./platform";
 import { toPlatform } from "./to-platform";
 
 export async function savePlatformCredentials(data: unknown) {
-  const { apiKey } = parseCredentialInput(data);
+  const credentials = parseCredentialInput(data);
   const jar = await cookies();
-  jar.set(PLATFORM_KEY_COOKIE, encodeCredentials(apiKey), PLATFORM_KEY_COOKIE_OPTIONS);
+  jar.set(PLATFORM_KEY_COOKIE, encodeCredentials(credentials), PLATFORM_KEY_COOKIE_OPTIONS);
 }
 
 export async function clearPlatformCredentials() {
@@ -31,14 +34,54 @@ export async function hasPlatformCredentials() {
   return (await readStoredCredentials()) !== null;
 }
 
+export async function getProviderInfo(): Promise<{
+  configured: boolean;
+  provider: ProviderKind | null;
+  baseUrl?: string;
+  imageModel?: string;
+}> {
+  const stored = await readStoredCredentials();
+  if (!stored) return { configured: false, provider: null };
+  return {
+    configured: true,
+    provider: stored.provider,
+    ...(stored.provider === "custom"
+      ? { baseUrl: stored.baseUrl, imageModel: stored.imageModel }
+      : {}),
+  };
+}
+
 export async function submitGeneration(plane: GenerationPlane) {
+  const credentials = await readCredentials();
   const model = getModel(plane.model);
   const parsed: GenerationPlane = {
     ...plane,
     settings: parseSettings(model, plane.settings),
   };
+
+  if (credentials.provider === "custom") {
+    if (model.surface !== "image") {
+      throw new PlatformError(400, {
+        detail:
+          "Custom endpoint mode supports image generation only. Switch to the Image tab, or save a Higgsfield key for video.",
+      });
+    }
+    const reference =
+      parsed.media.reference?.[0]?.url ?? parsed.media.start?.[0]?.url ?? undefined;
+    return createCustomClient(credentials).submitImage({
+      prompt: parsed.prompt.text,
+      aspectRatio:
+        typeof parsed.settings.aspectRatio === "string" ? parsed.settings.aspectRatio : undefined,
+      batchSize:
+        typeof parsed.settings.batchSize === "number"
+          ? parsed.settings.batchSize
+          : Number(parsed.settings.batchSize) || 1,
+      ...(reference ? { referenceImageUrl: reference } : {}),
+    });
+  }
+
   const { path, body } = toPlatform(parsed);
-  return createPlatformClient(await readCredentials()).submit(path, body);
+  return createPlatformClient(credentials).submit(path, body);
 }
 
 /** Every request in flight, answered in one round trip. Next dispatches server
@@ -47,7 +90,18 @@ export async function submitGeneration(plane: GenerationPlane) {
     genuinely parallel. */
 export async function getGenerationStatuses(data: unknown): Promise<StatusResult[]> {
   const requestIds = parseRequestIds(data);
-  const client = createPlatformClient(await readCredentials());
+  const credentials = await readCredentials();
+  if (credentials.provider === "custom") {
+    const client = createCustomClient(credentials);
+    return requestIds.map((requestId): StatusResult => {
+      try {
+        return { requestId, status: client.status(requestId) };
+      } catch (caught) {
+        return { requestId, error: caught instanceof Error ? caught.message : String(caught) };
+      }
+    });
+  }
+  const client = createPlatformClient(credentials);
   return Promise.all(
     requestIds.map(async (requestId): Promise<StatusResult> => {
       try {
@@ -59,14 +113,18 @@ export async function getGenerationStatuses(data: unknown): Promise<StatusResult
   );
 }
 
-async function readStoredCredentials() {
+async function readStoredCredentials(): Promise<StoredCredentials | null> {
   const jar = await cookies();
   return decodeCredentials(jar.get(PLATFORM_KEY_COOKIE)?.value);
 }
 
-async function readCredentials() {
+async function readCredentials(): Promise<StoredCredentials & { baseUrl: string }> {
   const stored = await readStoredCredentials();
   if (!stored) throw new MissingCredentialsError();
+  if (stored.provider === "custom") {
+    if (!stored.baseUrl) throw new Error("Missing custom base URL");
+    return { ...stored, baseUrl: stored.baseUrl };
+  }
   const baseUrl = process.env.HF_API_BASE_URL;
   if (!baseUrl) throw new Error("Missing HF_API_BASE_URL");
   return { ...stored, baseUrl };

@@ -162,3 +162,18 @@ stays neutral so the generated work is the only color on the surface.
 
 Built for people who work in long sessions, iterating on prompts, inputs and
 settings.
+
+---
+
+## Custom endpoint mode (this fork)
+
+This fork adds a second provider option in the API key dialog:
+**Custom endpoint** (OpenAI-compatible). Enter your own base URL, API key,
+auth header name/prefix (default `Authorization: Bearer …`), and image model
+(default `auto`). Image generation then calls
+`POST {baseUrl}/images/generations` on your endpoint instead of the
+Higgsfield platform — for example a self-hosted FreeLLMAPI router at
+`https://your-host/v1` with its unified key. Custom mode covers image
+generation; video models still require a Higgsfield platform key.
+Credentials stay in the same httpOnly cookie and are only sent to the
+endpoint you configure.

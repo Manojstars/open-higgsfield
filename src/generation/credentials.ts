@@ -15,35 +15,82 @@ export class MissingCredentialsError extends Error {
   }
 }
 
-export function encodeCredentials(apiKey: string): string {
-  return JSON.stringify({ apiKey });
+export type ProviderKind = "higgsfield" | "custom";
+
+export type StoredCredentials = {
+  provider: ProviderKind;
+  apiKey: string;
+  /** Custom endpoint only: OpenAI-compatible base URL, e.g. https://host/v1 */
+  baseUrl?: string;
+  /** Custom endpoint only: auth header name (default "Authorization") */
+  headerName?: string;
+  /** Custom endpoint only: auth header value prefix (default "Bearer") */
+  headerPrefix?: string;
+  /** Custom endpoint only: image model id sent to /images/generations (default "auto") */
+  imageModel?: string;
+};
+
+export function encodeCredentials(credentials: StoredCredentials): string {
+  return JSON.stringify(credentials);
 }
 
-export function decodeCredentials(raw: string | undefined): { apiKey: string } | null {
+export function decodeCredentials(raw: string | undefined): StoredCredentials | null {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as unknown;
-    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-    const apiKey = (parsed as { apiKey?: unknown }).apiKey;
-    if (typeof apiKey !== "string" || !apiKey.trim()) return null;
-    return { apiKey: requireIdAndSecret(apiKey.trim()) };
+    return normalizeCredentials(parsed);
   } catch {
     return null;
   }
 }
 
-export function parseCredentialInput(data: unknown): { apiKey: string } {
-  if (data === null || typeof data !== "object" || Array.isArray(data)) {
-    throw new Error("Enter an API key");
+export function parseCredentialInput(data: unknown): StoredCredentials {
+  const credentials = normalizeCredentials(data);
+  if (!credentials) throw new Error("Enter an API key");
+  return credentials;
+}
+
+function normalizeCredentials(data: unknown): StoredCredentials | null {
+  if (data === null || typeof data !== "object" || Array.isArray(data)) return null;
+  const record = data as Record<string, unknown>;
+  const apiKeyRaw = record.apiKey ?? record.api_key;
+  if (typeof apiKeyRaw !== "string" || !apiKeyRaw.trim()) return null;
+  const apiKey = apiKeyRaw.trim();
+  const provider = record.provider === "custom" ? "custom" : "higgsfield";
+
+  if (provider === "higgsfield") {
+    return { provider, apiKey: requireIdAndSecret(apiKey) };
   }
-  const record = data as { apiKey?: unknown; api_key?: unknown };
-  const apiKey = record.apiKey ?? record.api_key;
-  if (typeof apiKey !== "string" || !apiKey.trim()) throw new Error("Enter an API key");
-  return { apiKey: requireIdAndSecret(apiKey.trim()) };
+
+  const baseUrl = typeof record.baseUrl === "string" ? record.baseUrl.trim().replace(/\/$/, "") : "";
+  if (!/^https?:\/\/[^\s]+$/i.test(baseUrl)) {
+    throw new Error("Enter a valid base URL, e.g. https://your-host/v1");
+  }
+  const headerName =
+    typeof record.headerName === "string" && record.headerName.trim()
+      ? record.headerName.trim()
+      : "Authorization";
+  if (!/^[A-Za-z0-9-]+$/.test(headerName)) throw new Error("Invalid header name");
+  const headerPrefix =
+    typeof record.headerPrefix === "string" ? record.headerPrefix.trim() : "Bearer";
+  const imageModel =
+    typeof record.imageModel === "string" && record.imageModel.trim()
+      ? record.imageModel.trim()
+      : "auto";
+  return { provider, apiKey, baseUrl, headerName, headerPrefix, imageModel };
 }
 
 export function toAuthorizationHeader(apiKey: string): string {
   return `Key ${requireIdAndSecret(apiKey)}`;
+}
+
+export function toCustomAuthHeader(credentials: StoredCredentials): {
+  name: string;
+  value: string;
+} {
+  const name = credentials.headerName || "Authorization";
+  const prefix = credentials.headerPrefix ?? "Bearer";
+  return { name, value: prefix ? `${prefix} ${credentials.apiKey}` : credentials.apiKey };
 }
 
 function requireIdAndSecret(apiKey: string): string {

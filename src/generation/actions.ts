@@ -171,7 +171,24 @@ export async function getGenerationStatuses(data: unknown): Promise<StatusResult
 
 async function readStoredCredentials(): Promise<StoredCredentials | null> {
   const jar = await cookies();
-  return decodeCredentials(jar.get(PLATFORM_KEY_COOKIE)?.value);
+  const stored = decodeCredentials(jar.get(PLATFORM_KEY_COOKIE)?.value);
+  if (stored) return stored;
+  /* Server-configured unified key (this fork's FreeLLMAPI): when no key is
+     saved in the browser, generation runs on the unified key from the
+     server environment. A browser-saved key always wins. */
+  const unifiedKey = process.env.FREELLMAPI_API_KEY;
+  if (unifiedKey) {
+    return {
+      provider: "custom",
+      apiKey: unifiedKey,
+      baseUrl: process.env.FREELLMAPI_BASE_URL || "https://cotax.tail0f1e05.ts.net/v1",
+      headerName: "Authorization",
+      headerPrefix: "Bearer",
+      imageModel: "auto",
+      videoModel: "auto",
+    };
+  }
+  return null;
 }
 
 async function readCredentials(): Promise<StoredCredentials & { baseUrl: string }> {

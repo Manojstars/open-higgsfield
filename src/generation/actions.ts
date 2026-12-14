@@ -15,7 +15,7 @@ import {
   type ProviderKind,
   type StoredCredentials,
 } from "./credentials";
-import { createCustomClient } from "./custom-platform";
+import { createCustomClient, internalBaseUrl } from "./custom-platform";
 import { createPlatformClient } from "./platform";
 import type { StatusResult } from "./platform";
 import { toPlatform } from "./to-platform";
@@ -65,7 +65,7 @@ export async function testCustomEndpoint(data: unknown): Promise<{
   const { toCustomAuthHeader } = await import("./credentials");
   const auth = toCustomAuthHeader(credentials);
   try {
-    const response = await fetch(`${credentials.baseUrl}/models`, {
+    const response = await fetch(`${internalBaseUrl(credentials.baseUrl)}/models`, {
       headers: { [auth.name]: auth.value },
     });
     const payload = (await response.json().catch(() => null)) as {

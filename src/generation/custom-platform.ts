@@ -53,8 +53,20 @@ export type CustomVideoInput = {
   audio?: boolean;
 };
 
+/**
+ * Server-side calls run inside our cotax container, which cannot hairpin
+ * through the public Tailscale Funnel route for our own host. Rewrite our
+ * funnel origin to the tailnet address the engine actually binds.
+ */
+export function internalBaseUrl(baseUrl: string): string {
+  return baseUrl.replace(
+    /^https:\/\/cotax\.tail0f1e05\.ts\.net(?=\/|$)/,
+    "http://100.74.45.120:3001",
+  );
+}
+
 export function createCustomClient(credentials: StoredCredentials) {
-  const baseUrl = (credentials.baseUrl ?? "").replace(/\/$/, "");
+  const baseUrl = internalBaseUrl((credentials.baseUrl ?? "").replace(/\/$/, ""));
   const auth = toCustomAuthHeader(credentials);
   const imageModel = credentials.imageModel || "auto";
   const videoModel = credentials.videoModel || "auto";
@@ -71,6 +83,18 @@ export function createCustomClient(credentials: StoredCredentials) {
     if (size) body.size = size;
     if (input.referenceImageUrl) body.image = input.referenceImageUrl;
 
+    /* Failures are stored as a failed status instead of thrown: production
+       builds mask thrown server-action errors, which would hide the real
+       reason from the studio. */
+    const fail = (message: string): QueuedGeneration => {
+      pruneResults();
+      results.set(requestId, {
+        createdAt: Date.now(),
+        status: { status: "failed", requestId, error: message },
+      });
+      return { status: "failed", requestId, statusUrl: "", cancelUrl: "" };
+    };
+
     let payload: unknown;
     try {
       const response = await fetch(`${baseUrl}/images/generations`, {
@@ -82,19 +106,18 @@ export function createCustomClient(credentials: StoredCredentials) {
         body: JSON.stringify(body),
       });
       payload = await readJson(response);
-      if (!response.ok) throw new PlatformError(response.status, payload);
+      if (!response.ok) {
+        return fail(`Custom endpoint error ${response.status}: ${errorDetail(payload)}`);
+      }
     } catch (caught) {
-      if (caught instanceof PlatformError) throw caught;
-      throw new PlatformError(502, {
-        detail: `Could not reach custom endpoint: ${caught instanceof Error ? caught.message : String(caught)}`,
-      });
+      return fail(
+        `Could not reach custom endpoint: ${caught instanceof Error ? caught.message : String(caught)}`,
+      );
     }
 
     const images = extractImages(payload);
     if (!images.length) {
-      throw new PlatformError(502, {
-        detail: "Custom endpoint returned no image (expected data[].b64_json or data[].url)",
-      });
+      return fail("Custom endpoint returned no image (expected data[].b64_json or data[].url)");
     }
 
     pruneResults();
@@ -180,6 +203,15 @@ export function createCustomClient(credentials: StoredCredentials) {
   }
 
   return { submitImage, submitVideo, status };
+}
+
+function errorDetail(payload: unknown): string {
+  const record = asRecord(payload);
+  const error = asRecord(record.error);
+  if (typeof error.message === "string") return error.message;
+  if (typeof record.detail === "string") return record.detail;
+  if (typeof record.message === "string") return record.message;
+  return typeof payload === "string" ? payload.slice(0, 200) : "request failed";
 }
 
 function extractImages(payload: unknown): Array<{ url: string }> {

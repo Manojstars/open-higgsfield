@@ -224,15 +224,15 @@ export function KeyModal({
                 />
                 <datalist id="ohf-image-models">
                   <option value="auto" />
-                  <option value="cloudflare/@cf/black-forest-labs/flux-1-schnell" />
-                  <option value="cloudflare/@cf/black-forest-labs/flux-2-dev" />
-                  <option value="cloudflare/@cf/black-forest-labs/flux-2-klein-9b" />
-                  <option value="cloudflare/@cf/leonardo/phoenix-1.0" />
-                  <option value="cloudflare/@cf/leonardo/lucid-origin" />
-                  <option value="electronhub/flux-2-flex" />
-                  <option value="electronhub/realvisxl-5.0" />
-                  <option value="novai/cogview-3-flash" />
-                  <option value="pollinations/sana" />
+                  <option value="@cf/black-forest-labs/flux-1-schnell" />
+                  <option value="@cf/black-forest-labs/flux-2-dev" />
+                  <option value="@cf/black-forest-labs/flux-2-klein-9b" />
+                  <option value="@cf/leonardo/phoenix-1.0" />
+                  <option value="@cf/leonardo/lucid-origin" />
+                  <option value="flux-2-flex" />
+                  <option value="realvisxl-5.0" />
+                  <option value="cogview-3-flash" />
+                  <option value="sana" />
                 </datalist>
               </label>
               <label className="ohf-field">
@@ -250,7 +250,7 @@ export function KeyModal({
                 />
                 <datalist id="ohf-video-models">
                   <option value="auto" />
-                  <option value="novai/cogvideox-flash" />
+                  <option value="cogvideox-flash" />
                 </datalist>
               </label>
               <p className="ohf-keys-copy">

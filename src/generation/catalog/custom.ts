@@ -2,10 +2,12 @@ import type { ModelEntry } from "./types";
 
 /**
  * Models served by a custom OpenAI-compatible endpoint (this fork's
- * FreeLLMAPI router). The entry id after the "custom/" prefix is the model
- * id sent to the endpoint; "custom/auto" lets the endpoint pick.
- * These entries only generate when a Custom endpoint credential is saved —
- * with a Higgsfield key they stop with a clear message.
+ * FreeLLMAPI router). The entry id after the "custom/<surface>/" prefix is
+ * the model id sent to the endpoint — FreeLLMAPI media endpoints take the
+ * bare provider model id (e.g. "@cf/black-forest-labs/flux-1-schnell",
+ * "cogvideox-flash"); "auto" lets the endpoint pick. These entries only
+ * generate when a Custom endpoint credential is saved — with a Higgsfield
+ * key they stop with a clear message.
  */
 
 const IMAGE_ASPECT = ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"] as const;
@@ -39,18 +41,18 @@ function customVideo(endpointModel: string, label: string): ModelEntry {
 
 export const customModels: ModelEntry[] = [
   customImage("auto", "FreeLLMAPI Auto · Image"),
-  customImage("cloudflare/@cf/black-forest-labs/flux-1-schnell", "FLUX.1 Schnell · FreeLLMAPI"),
-  customImage("cloudflare/@cf/black-forest-labs/flux-2-dev", "FLUX.2 Dev · FreeLLMAPI"),
-  customImage("cloudflare/@cf/black-forest-labs/flux-2-klein-9b", "FLUX.2 Klein 9B · FreeLLMAPI"),
-  customImage("cloudflare/@cf/black-forest-labs/flux-2-klein-4b", "FLUX.2 Klein 4B · FreeLLMAPI"),
-  customImage("cloudflare/@cf/leonardo/phoenix-1.0", "Leonardo Phoenix 1.0 · FreeLLMAPI"),
-  customImage("cloudflare/@cf/leonardo/lucid-origin", "Leonardo Lucid Origin · FreeLLMAPI"),
-  customImage("electronhub/flux-2-flex", "FLUX.2 Flex · FreeLLMAPI"),
-  customImage("electronhub/realvisxl-5.0", "RealVisXL 5.0 · FreeLLMAPI"),
-  customImage("novai/cogview-3-flash", "CogView-3 Flash · FreeLLMAPI"),
-  customImage("pollinations/sana", "Sana · FreeLLMAPI"),
+  customImage("@cf/black-forest-labs/flux-1-schnell", "FLUX.1 Schnell · FreeLLMAPI"),
+  customImage("@cf/black-forest-labs/flux-2-dev", "FLUX.2 Dev · FreeLLMAPI"),
+  customImage("@cf/black-forest-labs/flux-2-klein-9b", "FLUX.2 Klein 9B · FreeLLMAPI"),
+  customImage("@cf/black-forest-labs/flux-2-klein-4b", "FLUX.2 Klein 4B · FreeLLMAPI"),
+  customImage("@cf/leonardo/phoenix-1.0", "Leonardo Phoenix 1.0 · FreeLLMAPI"),
+  customImage("@cf/leonardo/lucid-origin", "Leonardo Lucid Origin · FreeLLMAPI"),
+  customImage("flux-2-flex", "FLUX.2 Flex · FreeLLMAPI"),
+  customImage("realvisxl-5.0", "RealVisXL 5.0 · FreeLLMAPI"),
+  customImage("cogview-3-flash", "CogView-3 Flash · FreeLLMAPI"),
+  customImage("sana", "Sana · FreeLLMAPI"),
   customVideo("auto", "FreeLLMAPI Auto · Video"),
-  customVideo("novai/cogvideox-flash", "CogVideoX-Flash · FreeLLMAPI"),
+  customVideo("cogvideox-flash", "CogVideoX-Flash · FreeLLMAPI"),
 ];
 
 export function isCustomModelId(id: string): boolean {

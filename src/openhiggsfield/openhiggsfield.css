@@ -2940,6 +2940,10 @@
 .ohf-keys-panel {
   width: 420px;
   max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 32px);
+}
+.ohf-keys-form {
+  overflow-y: auto;
 }
 .ohf-keys-head {
   display: flex;

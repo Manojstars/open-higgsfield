@@ -13,7 +13,7 @@ const VIDEO_ASPECT = ["16:9", "9:16"] as const;
 
 function customImage(endpointModel: string, label: string): ModelEntry {
   return {
-    id: `custom/${endpointModel}`,
+    id: `custom/image/${endpointModel}`,
     surface: "image",
     label,
     roles: { reference: 1 },
@@ -26,7 +26,7 @@ function customImage(endpointModel: string, label: string): ModelEntry {
 
 function customVideo(endpointModel: string, label: string): ModelEntry {
   return {
-    id: `custom/${endpointModel}`,
+    id: `custom/video/${endpointModel}`,
     surface: "video",
     label,
     roles: { start: 1 },
@@ -58,5 +58,5 @@ export function isCustomModelId(id: string): boolean {
 }
 
 export function endpointModelFromId(id: string): string {
-  return id.replace(/^custom\//, "");
+  return id.replace(/^custom\/(image|video)\//, "");
 }

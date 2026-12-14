@@ -141,7 +141,20 @@ export async function transcribeReferenceAudio(
   }
   const match = /^data:([^;,]+)?(;base64)?,(.*)$/s.exec(dataUrl);
   if (!match || !match[2]) throw new Error("That audio upload could not be read");
-  const mime = match[1] || "audio/wav";
+  const byExtension: Record<string, string> = {
+    wav: "audio/wav",
+    mp3: "audio/mpeg",
+    m4a: "audio/mp4",
+    ogg: "audio/ogg",
+    flac: "audio/flac",
+    aac: "audio/aac",
+    webm: "audio/webm",
+  };
+  const extension = fileName.split(".").pop()?.toLowerCase() ?? "";
+  const mime =
+    match[1] && match[1] !== "application/octet-stream"
+      ? match[1]
+      : (byExtension[extension] ?? "audio/wav");
   const bytes = Buffer.from(match[3]!, "base64");
   if (!bytes.length) throw new Error("That audio upload is empty");
   if (bytes.length > 25 * 1024 * 1024) throw new Error("That audio file is over 25 MB");

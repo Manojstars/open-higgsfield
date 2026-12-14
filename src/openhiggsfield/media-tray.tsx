@@ -211,7 +211,7 @@ export function useMediaTray(
     if (understoodRef.current.has(key)) return;
     const name = uploads.find((upload) => upload.url === url)?.name ?? "reference";
     try {
-      if (role === "audio" && url.startsWith("data:audio/")) {
+      if (role === "audio" && url.startsWith("data:")) {
         understoodRef.current.add(key);
         onDescribe(await transcribeReferenceAudio(url, name), name, "audio");
       } else if (

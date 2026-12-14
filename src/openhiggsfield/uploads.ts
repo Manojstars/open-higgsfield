@@ -104,6 +104,11 @@ export function rememberUpload(
 export function kindOfFile(file: File): AssetKind {
   if (file.type.startsWith("video/")) return "video";
   if (file.type.startsWith("audio/")) return "audio";
+  if (file.type.startsWith("image/")) return "image";
+  /* Some pickers hand over an empty MIME type; the extension still knows. */
+  const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+  if (["mp4", "mov", "webm", "mkv", "avi"].includes(extension)) return "video";
+  if (["wav", "mp3", "m4a", "ogg", "flac", "aac"].includes(extension)) return "audio";
   return "image";
 }
 

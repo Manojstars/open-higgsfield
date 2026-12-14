@@ -14,10 +14,11 @@ const MAX_DATA_URL_CHARS = 12 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 64 * 1024 * 1024;
 
 export async function uploadMedia(file: File): Promise<{ url: string }> {
-  if (file.type.startsWith("image/")) {
+  const kind = kindOf(file);
+  if (kind === "image") {
     return { url: await imageFileToDataUrl(file) };
   }
-  if (file.type.startsWith("video/")) {
+  if (kind === "video") {
     const frames = await extractVideoFrames(file, 1);
     if (!frames.length) throw new Error("Could not read a frame from that video");
     return { url: frames[0]! };
@@ -25,7 +26,36 @@ export async function uploadMedia(file: File): Promise<{ url: string }> {
   if (file.size > 25 * 1024 * 1024) {
     throw new Error("That audio file is over 25 MB — trim it or export a smaller clip");
   }
-  return { url: await fileToDataUrl(file) };
+  return { url: withMime(await fileToDataUrl(file), mimeOf(file)) };
+}
+
+/** MIME type can arrive empty from some pickers; the extension still knows. */
+function kindOf(file: File): "image" | "video" | "audio" {
+  if (file.type.startsWith("video/")) return "video";
+  if (file.type.startsWith("audio/")) return "audio";
+  if (file.type.startsWith("image/")) return "image";
+  const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+  if (["mp4", "mov", "webm", "mkv", "avi"].includes(extension)) return "video";
+  if (["wav", "mp3", "m4a", "ogg", "flac", "aac"].includes(extension)) return "audio";
+  return "image";
+}
+
+function mimeOf(file: File): string {
+  if (file.type) return file.type;
+  const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+  const byExtension: Record<string, string> = {
+    wav: "audio/wav",
+    mp3: "audio/mpeg",
+    m4a: "audio/mp4",
+    ogg: "audio/ogg",
+    flac: "audio/flac",
+    aac: "audio/aac",
+  };
+  return byExtension[extension] ?? "application/octet-stream";
+}
+
+function withMime(dataUrl: string, mime: string): string {
+  return dataUrl.startsWith("data:;") ? `data:${mime};${dataUrl.slice(6)}` : dataUrl;
 }
 
 export function fileToDataUrl(file: File): Promise<string> {

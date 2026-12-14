@@ -84,7 +84,12 @@ export function Composer({
   const prompt = surface === "image" ? imagePrompt : videoPrompt;
   const settings = useSettings();
   const values = parseSettings(model, settings.byModel[model.id] ?? {});
-  const tray = useMediaTray(model, onError);
+  /* A reference video's frames are read by a vision model; the description
+     lands in the prompt so the generation carries what the clip shows. */
+  const tray = useMediaTray(model, onError, (description, fileName) => {
+    const line = `Reference video (${fileName}): ${description}`;
+    prompt.setText(prompt.text.trim() ? `${prompt.text.trimEnd()}\n${line}` : line);
+  });
 
   const [overlay, setOverlay] = useState<string | null>(null);
   const [anchor, setAnchor] = useState({ x: 0, y: 0 });

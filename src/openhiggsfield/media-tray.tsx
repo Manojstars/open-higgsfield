@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
+import { describeReferenceImages } from "@/generation/actions";
 import type { MediaItem, MediaRole, ModelEntry } from "@/generation/catalog";
 import { useImageMedia, useVideoMedia } from "@/generation/stores/media";
-import { uploadMedia } from "@/generation/upload";
+import { extractVideoFrames, uploadMedia } from "@/generation/upload";
 
 import { ROLE_ACCEPT, ROLE_LABELS, ROLE_TAGS, rolesOf } from "./data";
 import { AudioIcon, CloseIcon, VideoIcon } from "./icons";
@@ -42,6 +43,7 @@ export interface MediaTray {
 export function useMediaTray(
   model: ModelEntry,
   onError: (message: string | null) => void,
+  onDescribe?: (description: string, fileName: string) => void,
 ): MediaTray {
   const media = useMedia(model);
   const [uploading, setUploading] = useState(false);
@@ -85,6 +87,10 @@ export function useMediaTray(
     onError(null);
     setUploading(true);
     try {
+      if (kindOfFile(file) === "video") {
+        await onVideoFile(file);
+        return;
+      }
       const uploaded = await uploadMedia(file);
       /* The file outlives this run: it joins the shelf the picker offers, so a
          reference used once can be reached again without a second upload. */
@@ -101,11 +107,53 @@ export function useMediaTray(
     } catch (caught) {
       onError(
         caught instanceof Error
-          ? `Upload failed — ${caught.message}. Check the Blob store is configured, then retry.`
+          ? `Upload failed — ${caught.message}.`
           : "Upload failed. Retry, or drop the file and generate from the prompt alone.",
       );
     } finally {
       setUploading(false);
+    }
+  }
+
+  /* A reference video is understood through its frames: stills join the
+     shelf as attachable images, the first frame is staged for the picker,
+     and a vision model reads the frames so the prompt can carry what the
+     clip shows — subject, motion, setting, style. */
+  async function onVideoFile(file: File) {
+    const frames = await extractVideoFrames(file, 4);
+    if (!frames.length) throw new Error("Could not read any frame from that video");
+    const now = Date.now();
+    setUploads((prev) => {
+      let next = rememberUpload(prev, {
+        id: crypto.randomUUID(),
+        url: frames[0]!,
+        kind: "video",
+        name: file.name,
+        createdAt: now,
+      });
+      frames.forEach((frame, index) => {
+        next = rememberUpload(next, {
+          id: crypto.randomUUID(),
+          url: frame,
+          kind: "image",
+          name: `${file.name} · frame ${index + 1}`,
+          createdAt: now - index,
+        });
+      });
+      return next;
+    });
+    setStaged(frames[0]!);
+    if (onDescribe) {
+      try {
+        const description = await describeReferenceImages(frames);
+        onDescribe(description, file.name);
+      } catch (caught) {
+        onError(
+          caught instanceof Error
+            ? `Video frames saved, but describing them failed — ${caught.message}. You can still attach a frame as a reference.`
+            : "Video frames saved, but describing them failed. You can still attach a frame as a reference.",
+        );
+      }
     }
   }
 

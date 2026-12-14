@@ -39,8 +39,10 @@ export async function submitGeneration(plane: GenerationPlane) {
               : undefined,
       });
     }
-    const reference =
-      parsed.media.reference?.[0]?.url ?? parsed.media.start?.[0]?.url ?? undefined;
+    const references = [
+      ...(parsed.media.reference?.map((item) => item.url) ?? []),
+      ...(parsed.media.start?.map((item) => item.url) ?? []),
+    ].slice(0, 4);
     return client.submitImage({
       prompt: parsed.prompt.text,
       ...(endpointModel ? { model: endpointModel } : {}),
@@ -49,12 +51,71 @@ export async function submitGeneration(plane: GenerationPlane) {
         typeof parsed.settings.batchSize === "number"
           ? parsed.settings.batchSize
           : Number(parsed.settings.batchSize) || 1,
-      ...(reference ? { referenceImageUrl: reference } : {}),
+      ...(references.length ? { referenceImageUrls: references } : {}),
     });
   }
 
   const { path, body } = toPlatform(parsed);
   return createPlatformClient(credentials).submit(path, body);
+}
+
+/**
+ * Describe reference frames (extracted from an uploaded video, or stills) so
+ * the prompt can carry what the AI should understand from them. Runs on the
+ * same FreeLLMAPI router: a vision chat model reads the frames in order and
+ * answers with subject, setting, motion and style in a few sentences.
+ */
+export async function describeReferenceImages(frames: string[]): Promise<string> {
+  const credentials = await readCredentials();
+  if (credentials.provider !== "custom") {
+    throw new Error("Reference description needs the FreeLLMAPI endpoint");
+  }
+  const usable = frames
+    .filter((frame) => typeof frame === "string" && frame.startsWith("data:image/"))
+    .slice(0, 4);
+  if (!usable.length) throw new Error("No readable frames to describe");
+
+  const { internalBaseUrl } = await import("./custom-platform");
+  const { toCustomAuthHeader } = await import("./credentials");
+  const baseUrl = internalBaseUrl(credentials.baseUrl.replace(/\/$/, ""));
+  const auth = toCustomAuthHeader(credentials);
+  const content = [
+    {
+      type: "text",
+      text:
+        "These are frames from one reference video, in order. Describe what a " +
+        "video/image generator should understand from it: the subject and what " +
+        "it does, the setting, camera movement, lighting, colours and overall " +
+        "style. Answer in at most 80 words, as one flowing description, no " +
+        "preamble.",
+    },
+    ...usable.map((frame) => ({ type: "image_url", image_url: { url: frame } })),
+  ];
+
+  let lastError = "vision model unavailable";
+  for (const model of ["gemini-3.5-flash-lite", "moondream3-preview"]) {
+    try {
+      const response = await fetch(`${baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: { [auth.name]: auth.value, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model,
+          messages: [{ role: "user", content }],
+          max_tokens: 220,
+        }),
+      });
+      const payload = (await response.json().catch(() => null)) as {
+        choices?: Array<{ message?: { content?: unknown } }>;
+        error?: { message?: string };
+      } | null;
+      const text = payload?.choices?.[0]?.message?.content;
+      if (response.ok && typeof text === "string" && text.trim()) return text.trim();
+      lastError = payload?.error?.message ?? `vision model answered ${response.status}`;
+    } catch (caught) {
+      lastError = caught instanceof Error ? caught.message : String(caught);
+    }
+  }
+  throw new Error(`Could not describe the reference: ${lastError}`);
 }
 
 /** Every request in flight, answered in one round trip. Next dispatches server

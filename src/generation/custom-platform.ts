@@ -42,6 +42,7 @@ export type CustomSubmitInput = {
   aspectRatio?: string;
   batchSize?: number;
   referenceImageUrl?: string;
+  referenceImageUrls?: string[];
 };
 
 export type CustomVideoInput = {
@@ -81,7 +82,14 @@ export function createCustomClient(credentials: StoredCredentials) {
     };
     const size = input.aspectRatio ? SIZE_BY_ASPECT[input.aspectRatio] : undefined;
     if (size) body.size = size;
-    if (input.referenceImageUrl) body.image = input.referenceImageUrl;
+    const references = (input.referenceImageUrls?.length
+      ? input.referenceImageUrls
+      : input.referenceImageUrl
+        ? [input.referenceImageUrl]
+        : []
+    ).slice(0, 4);
+    if (references.length === 1) body.image = references[0];
+    else if (references.length > 1) body.image = references;
 
     /* Failures are stored as a failed status instead of thrown: production
        builds mask thrown server-action errors, which would hide the real
@@ -146,7 +154,12 @@ export function createCustomClient(credentials: StoredCredentials) {
     if (typeof input.duration === "number" && input.duration >= 1 && input.duration <= 120) {
       body.duration = Math.round(input.duration);
     }
-    if (input.imageUrl && /^https?:\/\//i.test(input.imageUrl)) body.image = input.imageUrl;
+    /* Uploaded references arrive as data: URLs; generated ones as https.
+       Both go through — an adapter that cannot use a start frame answers
+       with its own clear error, which the studio surfaces. */
+    if (input.imageUrl && /^(https?:\/\/|data:image\/)/i.test(input.imageUrl)) {
+      body.image = input.imageUrl;
+    }
     if (typeof input.audio === "boolean") body.audio = input.audio;
 
     void (async () => {
